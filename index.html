@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Water readings</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+body{font-family:system-ui,sans-serif;margin:0;padding:16px;background:var(--tg-theme-bg-color,#fff);color:var(--tg-theme-text-color,#111)}
+h1{font-size:20px;margin:0 0 12px}
+.card{background:var(--tg-theme-secondary-bg-color,#f1f3f5);border-radius:12px;padding:12px;margin-bottom:10px}
+.name{font-weight:600}.last{font-size:14px;opacity:.7;margin:4px 0 8px}
+input{width:100%;box-sizing:border-box;font-size:20px;padding:10px;border-radius:8px;border:2px solid #9aa;background:var(--tg-theme-bg-color,#fff);color:inherit}
+input.bad{border-color:#d33}
+.err{color:#d33;font-size:14px;margin-top:4px}
+button{width:100%;font-size:18px;padding:14px;border:0;border-radius:10px;background:var(--tg-theme-button-color,#2481cc);color:var(--tg-theme-button-text-color,#fff)}
+#msg{color:#d33;margin:8px 0}
+</style></head><body>
+<h1 id="title">Water readings</h1><div id="list"></div><div id="msg"></div><button id="send">Send readings</button>
+<script>
+(function(){
+  var tg = window.Telegram && window.Telegram.WebApp;
+  if (tg) { tg.ready(); tg.expand(); }
+  var list = document.getElementById('list'), msg = document.getElementById('msg'), btn = document.getElementById('send');
+  var data;
+  try { data = JSON.parse(new URLSearchParams(location.search).get('d')); } catch (e) {}
+  if (!data || !data.x) { msg.textContent = 'Please open this from the Submit readings button in the bot.'; btn.style.display = 'none'; return; }
+  var now = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Riga', year: 'numeric', month: '2-digit' }).format(new Date()).slice(0, 7);
+  var newMonth = now > data.m;
+  document.getElementById('title').textContent = 'Water readings, ' + now;
+  function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; }
+  var fields = data.x.map(function (m) {
+    var last = m[3], cur = m[4];
+    if (newMonth && cur !== '') { last = cur; cur = ''; }
+    var card = el('div', 'card');
+    card.appendChild(el('div', 'name', m[0] + '. ' + m[1] + (m[2] ? ' (no. ' + m[2] + ')' : '')));
+    card.appendChild(el('div', 'last', 'Last reading: ' + (last === '' ? 'none yet' : last)));
+    var input = el('input'); input.type = 'text'; input.inputMode = 'decimal'; input.placeholder = 'New reading'; input.value = cur === '' ? '' : cur;
+    var err = el('div', 'err');
+    card.appendChild(input); card.appendChild(err); list.appendChild(card);
+    return { num: m[0], last: last, input: input, err: err };
+  });
+  btn.onclick = function () {
+    var r = {}, ok = true, count = 0;
+    fields.forEach(function (f) {
+      var v = f.input.value.trim(); f.err.textContent = ''; f.input.className = '';
+      if (!v) return;
+      var n = Number(v.replace(',', '.'));
+      if (!/^\d+([.,]\d+)?$/.test(v)) f.err.textContent = 'Numbers only.';
+      else if (f.last !== '' && n < Number(f.last)) f.err.textContent = 'Lower than the last reading.';
+      if (f.err.textContent) { f.input.className = 'bad'; ok = false; return; }
+      r[f.num] = v; count++;
+    });
+    msg.textContent = !ok ? 'Please check the marked fields.' : (count ? '' : 'Enter at least one reading.');
+    if (!ok || !count) return;
+    if (tg) tg.sendData(JSON.stringify({ r: r }));
+  };
+})();
+</script></body></html>
